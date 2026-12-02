@@ -14,11 +14,11 @@
 #include <cstdint>
 namespace cudaq {
 CuDensityMatExpectation::CuDensityMatExpectation(
-    cudensitymatHandle_t handle, cudensitymatOperator_t op,
-    dynamics::OperatorResources resources)
-    : m_handle(handle), m_hamOp(op), m_resources(std::move(resources)) {
+    cudensitymatHandle_t handle,
+    std::unique_ptr<dynamics::CuDensityMatOperator> op)
+    : m_handle(handle), m_hamOp(std::move(op)) {
   HANDLE_CUDM_ERROR(
-      cudensitymatCreateExpectation(m_handle, m_hamOp, &m_expectation));
+      cudensitymatCreateExpectation(m_handle, m_hamOp->get(), &m_expectation));
   HANDLE_CUDM_ERROR(cudensitymatCreateWorkspace(m_handle, &m_workspace));
 }
 
@@ -27,9 +27,8 @@ CuDensityMatExpectation::~CuDensityMatExpectation() {
     cudensitymatDestroyWorkspace(m_workspace);
   if (m_expectation)
     cudensitymatDestroyExpectation(m_expectation);
-  if (m_hamOp)
-    cudensitymatDestroyOperator(m_hamOp);
-  dynamics::destroyOperatorResources(m_resources);
+  // m_hamOp is released after this body, once the expectation that refers to
+  // it has been destroyed.
 }
 
 void CuDensityMatExpectation::prepare(cudensitymatState_t state) {

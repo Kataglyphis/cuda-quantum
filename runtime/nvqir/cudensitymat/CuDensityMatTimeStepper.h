@@ -18,9 +18,10 @@
 namespace cudaq {
 class CuDensityMatTimeStepper : public base_time_stepper {
 public:
-  explicit CuDensityMatTimeStepper(cudensitymatHandle_t handle,
-                                   cudensitymatOperator_t liouvillian,
-                                   dynamics::OperatorResources resources);
+  /// @brief Take ownership of the Liouvillian operator.
+  explicit CuDensityMatTimeStepper(
+      cudensitymatHandle_t handle,
+      std::unique_ptr<dynamics::CuDensityMatOperator> liouvillian);
   CuDensityMatTimeStepper(const CuDensityMatTimeStepper &) = delete;
   CuDensityMatTimeStepper &operator=(const CuDensityMatTimeStepper &) = delete;
   ~CuDensityMatTimeStepper() override;
@@ -49,8 +50,7 @@ public:
 
 private:
   cudensitymatHandle_t m_handle;
-  cudensitymatOperator_t m_liouvillian;
-  dynamics::OperatorResources m_resources;
+  std::unique_ptr<dynamics::CuDensityMatOperator> m_liouvillian;
   std::vector<std::unique_ptr<CuDensityMatState>> m_workspaceStates;
 };
 } // namespace cudaq

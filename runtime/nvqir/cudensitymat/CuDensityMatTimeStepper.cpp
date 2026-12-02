@@ -15,16 +15,11 @@
 
 namespace cudaq {
 CuDensityMatTimeStepper::CuDensityMatTimeStepper(
-    cudensitymatHandle_t handle, cudensitymatOperator_t liouvillian,
-    dynamics::OperatorResources resources)
-    : m_handle(handle), m_liouvillian(liouvillian),
-      m_resources(std::move(resources)) {};
+    cudensitymatHandle_t handle,
+    std::unique_ptr<dynamics::CuDensityMatOperator> liouvillian)
+    : m_handle(handle), m_liouvillian(std::move(liouvillian)) {};
 
-CuDensityMatTimeStepper::~CuDensityMatTimeStepper() {
-  if (m_liouvillian)
-    cudensitymatDestroyOperator(m_liouvillian);
-  dynamics::destroyOperatorResources(m_resources);
-}
+CuDensityMatTimeStepper::~CuDensityMatTimeStepper() = default;
 
 state CuDensityMatTimeStepper::compute(
     const state &inputState, double t,
@@ -80,7 +75,8 @@ void CuDensityMatTimeStepper::computeImpl(
         "cudensitymatOperatorPrepareAction");
     // Prepare the operator for action
     HANDLE_CUDM_ERROR(cudensitymatOperatorPrepareAction(
-        m_handle, m_liouvillian, inState, outState, CUDENSITYMAT_COMPUTE_64F,
+        m_handle, m_liouvillian->get(), inState, outState,
+        CUDENSITYMAT_COMPUTE_64F,
         dynamics::Context::getRecommendedWorkSpaceLimit(), workspace, 0x0));
   }
 
@@ -120,8 +116,8 @@ void CuDensityMatTimeStepper::computeImpl(
     cudaq::dynamics::PerfMetricScopeTimer metricTimer(
         "cudensitymatOperatorComputeAction");
     HANDLE_CUDM_ERROR(cudensitymatOperatorComputeAction(
-        m_handle, m_liouvillian, t, batchSize, numComplexParams * 2, param_d,
-        inState, outState, workspace, 0x0));
+        m_handle, m_liouvillian->get(), t, batchSize, numComplexParams * 2,
+        param_d, inState, outState, workspace, 0x0));
     HANDLE_CUDA_ERROR(cudaDeviceSynchronize());
   }
 

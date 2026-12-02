@@ -127,9 +127,8 @@ struct CuDensityMatIntegratorHelper {
                   {m_system.hamiltonian}, {m_system.collapseOps},
                   m_system.modeExtents, params,
                   castSimState.is_density_matrix());
-    auto resources = opConverter.takeOperatorResources();
     m_stepper = std::make_unique<CuDensityMatTimeStepper>(
-        castSimState.get_handle(), liouvillian, std::move(resources));
+        castSimState.get_handle(), std::move(liouvillian));
   }
 
   /// @brief Cast the stepper created by `ensureStepper`.

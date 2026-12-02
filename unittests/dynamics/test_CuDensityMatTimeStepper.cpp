@@ -17,18 +17,9 @@
 #include <memory>
 using namespace cudaq;
 
-// Operator resources the converter built since its last hand-off. The stepper
-// takes ownership of them together with the operator it is given.
-static cudaq::dynamics::OperatorResources takeConverterResources() {
-  return cudaq::dynamics::Context::getCurrentContext()
-      ->getOpConverter()
-      .takeOperatorResources();
-}
-
 class CuDensityMatTimeStepperTest : public ::testing::Test {
 protected:
   cudensitymatHandle_t handle_;
-  cudensitymatOperator_t liouvillian_;
   std::unique_ptr<CuDensityMatTimeStepper> time_stepper_;
   cudaq::state state_ =
       cudaq::state::from_data(std::vector<std::complex<double>>{0.0});
@@ -37,13 +28,11 @@ protected:
     // Create library handle
     HANDLE_CUDM_ERROR(cudensitymatCreate(&handle_));
 
-    // Create a mock Liouvillian
-    liouvillian_ = mock_liouvillian(handle_);
-
-    // Initialize the time stepper
-    // The stepper takes ownership of liouvillian_ and destroys it.
+    // Initialize the time stepper with a mock Liouvillian. The stepper owns
+    // the operator from here on.
     time_stepper_ = std::make_unique<CuDensityMatTimeStepper>(
-        handle_, liouvillian_, dynamics::OperatorResources{});
+        handle_, std::make_unique<dynamics::CuDensityMatOperator>(
+                     mock_liouvillian(handle_), dynamics::OperatorResources{}));
 
     state_ = cudaq::state::from_data(mock_initial_state_data());
     auto *simState = cudaq::state_helper::getSimulationState(&state_);
@@ -55,7 +44,7 @@ protected:
   }
 
   void TearDown() override {
-    // Clean up. time_stepper_ owns liouvillian_, so it is not destroyed here.
+    // The Liouvillian is owned by time_stepper_; nothing to destroy here.
     HANDLE_CUDM_ERROR(cudensitymatDestroy(handle_));
   }
 };
@@ -77,15 +66,17 @@ TEST_F(CuDensityMatTimeStepperTest, ComputeStep) {
 
 // Compute step when handle is uninitialized
 TEST_F(CuDensityMatTimeStepperTest, ComputeStepUninitializedHandle) {
-  CuDensityMatTimeStepper invalidStepper(nullptr, mock_liouvillian(handle_),
-                                         dynamics::OperatorResources{});
+  CuDensityMatTimeStepper invalidStepper(
+      nullptr, std::make_unique<dynamics::CuDensityMatOperator>(
+                   mock_liouvillian(handle_), dynamics::OperatorResources{}));
   EXPECT_THROW(invalidStepper.compute(state_, 0.0, {}), std::runtime_error);
 }
 
 // Compute step when liouvillian is missing
 TEST_F(CuDensityMatTimeStepperTest, ComputeStepNoLiouvillian) {
-  CuDensityMatTimeStepper invalidStepper(handle_, nullptr,
-                                         dynamics::OperatorResources{});
+  CuDensityMatTimeStepper invalidStepper(
+      handle_, std::make_unique<dynamics::CuDensityMatOperator>(
+                   nullptr, dynamics::OperatorResources{}));
   EXPECT_THROW(invalidStepper.compute(state_, 0.0, {}), std::runtime_error);
 }
 
@@ -110,8 +101,8 @@ TEST_F(CuDensityMatTimeStepperTest, ComputeStepCheckOutput) {
                     ->getOpConverter()
                     .convertToCudensitymatOperator(
                         {}, op, dims); // Initialize the time stepper
-  auto time_stepper = std::make_unique<CuDensityMatTimeStepper>(
-      handle_, cudmOp, takeConverterResources());
+  auto time_stepper =
+      std::make_unique<CuDensityMatTimeStepper>(handle_, std::move(cudmOp));
   auto outputState = time_stepper->compute(inputState, 0.0, {});
 
   std::vector<std::complex<double>> outputStateVec(4);
@@ -146,7 +137,7 @@ TEST_F(CuDensityMatTimeStepperTest, TimeSteppingWithLindblad) {
           .constructLiouvillian({zero_op}, {{c_op}}, dims, {}, true);
 
   auto time_stepper = std::make_unique<CuDensityMatTimeStepper>(
-      handle_, cudm_lindblad_op, takeConverterResources());
+      handle_, std::move(cudm_lindblad_op));
   auto output_state = time_stepper->compute(input_state, 0.0, {});
 
   std::vector<std::complex<double>> output_state_vec(100);
@@ -190,8 +181,8 @@ TEST_F(CuDensityMatTimeStepperTest, CheckScalarCallback) {
                     ->getOpConverter()
                     .convertToCudensitymatOperator(params, op, dims);
   // Initialize the time stepper
-  auto time_stepper = std::make_unique<CuDensityMatTimeStepper>(
-      handle_, cudmOp, takeConverterResources());
+  auto time_stepper =
+      std::make_unique<CuDensityMatTimeStepper>(handle_, std::move(cudmOp));
   auto outputState = time_stepper->compute(inputState, 1.0, params);
   outputState.dump(std::cout);
   std::vector<std::complex<double>> outputStateVec(4);
@@ -247,8 +238,8 @@ TEST_F(CuDensityMatTimeStepperTest, CheckTensorCallback) {
                     ->getOpConverter()
                     .convertToCudensitymatOperator(params, op, dims);
   // Initialize the time stepper
-  auto time_stepper = std::make_unique<CuDensityMatTimeStepper>(
-      handle_, cudmOp, takeConverterResources());
+  auto time_stepper =
+      std::make_unique<CuDensityMatTimeStepper>(handle_, std::move(cudmOp));
   auto outputState = time_stepper->compute(inputState, 1.0, params);
   outputState.dump(std::cout);
   std::vector<std::complex<double>> outputStateVec(2);
@@ -291,8 +282,8 @@ TEST_F(CuDensityMatTimeStepperTest, ComputeOperatorOrder) {
                     ->getOpConverter()
                     .convertToCudensitymatOperator(
                         {}, op, dims); // Initialize the time stepper
-  auto time_stepper = std::make_unique<CuDensityMatTimeStepper>(
-      handle_, cudmOp, takeConverterResources());
+  auto time_stepper =
+      std::make_unique<CuDensityMatTimeStepper>(handle_, std::move(cudmOp));
   auto outputState = time_stepper->compute(inputState, 0.0, {});
   std::vector<std::complex<double>> expectedOutputStateVec(4);
   // Diagonal elements
@@ -334,8 +325,8 @@ TEST_F(CuDensityMatTimeStepperTest, ComputeOperatorOrderDensityMatrix) {
   auto cudmOp = cudaq::dynamics::Context::getCurrentContext()
                     ->getOpConverter()
                     .constructLiouvillian({op}, {}, dims, {}, true);
-  auto time_stepper = std::make_unique<CuDensityMatTimeStepper>(
-      handle_, cudmOp, takeConverterResources());
+  auto time_stepper =
+      std::make_unique<CuDensityMatTimeStepper>(handle_, std::move(cudmOp));
   auto outputState = time_stepper->compute(inputState, 0.0, {});
   std::vector<std::complex<double>> outputStateVec(initialState.size());
   outputState.to_host(outputStateVec.data(), outputStateVec.size());
@@ -365,7 +356,7 @@ TEST_F(CuDensityMatTimeStepperTest, BatchedOperatorSimple) {
           .constructLiouvillian({ham1, ham2}, {}, dims, {}, false);
 
   auto time_stepper = std::make_unique<CuDensityMatTimeStepper>(
-      handle_, batchedLiouvillian, takeConverterResources());
+      handle_, std::move(batchedLiouvillian));
 
   auto initialState1 =
       cudaq::state::from_data(std::vector<std::complex<double>>{1.0, 0.0});

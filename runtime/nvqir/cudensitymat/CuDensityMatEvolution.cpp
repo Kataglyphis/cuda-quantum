@@ -241,9 +241,8 @@ evolveSingleImpl(const std::vector<std::int64_t> &dims,
   auto &opConverter =
       cudaq::dynamics::Context::getCurrentContext()->getOpConverter();
   for (auto &obs : observables) {
-    auto obsOp = opConverter.convertToCudensitymatOperator({}, obs, dims);
-    expectations.emplace_back(handle, obsOp,
-                              opConverter.takeOperatorResources());
+    expectations.emplace_back(
+        handle, opConverter.convertToCudensitymatOperator({}, obs, dims));
   }
 
   std::vector<std::vector<double>> expectationVals;
@@ -384,9 +383,8 @@ evolveBatchedImpl(const std::vector<std::int64_t> dims,
   auto &opConverter =
       cudaq::dynamics::Context::getCurrentContext()->getOpConverter();
   for (auto &obs : observables) {
-    auto cudmObsOp = opConverter.convertToCudensitymatOperator({}, obs, dims);
-    expectations.emplace_back(handle, cudmObsOp,
-                              opConverter.takeOperatorResources());
+    expectations.emplace_back(
+        handle, opConverter.convertToCudensitymatOperator({}, obs, dims));
   }
 
   // Helper to compute the state idx within the batch for distributed mode
