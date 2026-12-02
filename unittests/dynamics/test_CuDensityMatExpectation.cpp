@@ -21,6 +21,14 @@
 
 using namespace cudaq;
 
+// Operator resources the converter built since its last hand-off. The
+// expectation takes ownership of them together with the operator.
+static cudaq::dynamics::OperatorResources takeConverterResources() {
+  return cudaq::dynamics::Context::getCurrentContext()
+      ->getOpConverter()
+      .takeOperatorResources();
+}
+
 class CuDensityMatExpectationTest : public ::testing::Test {
 protected:
   cudensitymatHandle_t handle_;
@@ -44,7 +52,8 @@ TEST_F(CuDensityMatExpectationTest, checkCompute) {
                     ->getOpConverter()
                     .convertToCudensitymatOperator({}, op, dims);
 
-  CuDensityMatExpectation expectation(handle_, cudmOp);
+  CuDensityMatExpectation expectation(handle_, cudmOp,
+                                      takeConverterResources());
 
   for (std::size_t stateIdx = 0; stateIdx < dims[0]; ++stateIdx) {
     std::vector<std::complex<double>> initialState(dims[0], 0.0);
@@ -68,7 +77,8 @@ TEST_F(CuDensityMatExpectationTest, checkCompositeSystem) {
                     ->getOpConverter()
                     .convertToCudensitymatOperator({}, op, dims);
 
-  CuDensityMatExpectation expectation(handle_, cudmOp);
+  CuDensityMatExpectation expectation(handle_, cudmOp,
+                                      takeConverterResources());
 
   for (std::size_t stateIdx = 0; stateIdx < dims[1]; ++stateIdx) {
     Eigen::Vector2cd qubit_state;
@@ -100,7 +110,8 @@ TEST_F(CuDensityMatExpectationTest, checkCompositeSystemDensityMatrix) {
                     ->getOpConverter()
                     .convertToCudensitymatOperator({}, op, dims);
 
-  CuDensityMatExpectation expectation(handle_, cudmOp);
+  CuDensityMatExpectation expectation(handle_, cudmOp,
+                                      takeConverterResources());
 
   for (std::size_t stateIdx = 0; stateIdx < dims[1]; ++stateIdx) {
     Eigen::Vector2cd qubit_state;
@@ -134,7 +145,8 @@ TEST_F(CuDensityMatExpectationTest, checkCompositeSystemDensityMatrixKron) {
                     ->getOpConverter()
                     .convertToCudensitymatOperator({}, op, dims);
 
-  CuDensityMatExpectation expectation(handle_, cudmOp);
+  CuDensityMatExpectation expectation(handle_, cudmOp,
+                                      takeConverterResources());
 
   for (std::size_t stateIdx = 0; stateIdx < dims[1]; ++stateIdx) {
     Eigen::Matrix2cd qubit_state;
@@ -167,7 +179,8 @@ TEST_F(CuDensityMatExpectationTest, checkBatchedState1) {
                     ->getOpConverter()
                     .convertToCudensitymatOperator({}, op, dims);
 
-  CuDensityMatExpectation expectation(handle_, cudmOp);
+  CuDensityMatExpectation expectation(handle_, cudmOp,
+                                      takeConverterResources());
 
   std::vector<std::complex<double>> initial_state_zero = {1.0, 0.0};
   std::vector<std::complex<double>> initial_state_one = {0.0, 1.0};
@@ -197,7 +210,8 @@ TEST_F(CuDensityMatExpectationTest, checkBatchedState2) {
   auto cudmOp = cudaq::dynamics::Context::getCurrentContext()
                     ->getOpConverter()
                     .convertToCudensitymatOperator({}, op, dims);
-  CuDensityMatExpectation expectation(handle_, cudmOp);
+  CuDensityMatExpectation expectation(handle_, cudmOp,
+                                      takeConverterResources());
 
   std::vector<CuDensityMatState> initialStates;
   for (int i = 0; i < numStates; ++i) {
