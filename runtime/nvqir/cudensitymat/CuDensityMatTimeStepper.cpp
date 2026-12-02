@@ -15,8 +15,16 @@
 
 namespace cudaq {
 CuDensityMatTimeStepper::CuDensityMatTimeStepper(
-    cudensitymatHandle_t handle, cudensitymatOperator_t liouvillian)
-    : m_handle(handle), m_liouvillian(liouvillian) {};
+    cudensitymatHandle_t handle, cudensitymatOperator_t liouvillian,
+    dynamics::OperatorResources resources)
+    : m_handle(handle), m_liouvillian(liouvillian),
+      m_resources(std::move(resources)) {};
+
+CuDensityMatTimeStepper::~CuDensityMatTimeStepper() {
+  if (m_liouvillian)
+    cudensitymatDestroyOperator(m_liouvillian);
+  dynamics::destroyOperatorResources(m_resources);
+}
 
 state CuDensityMatTimeStepper::compute(
     const state &inputState, double t,

@@ -17,6 +17,49 @@
 #include <unordered_set>
 
 namespace cudaq::dynamics {
+
+/// @brief Context for the scalar callbacks wrapped by
+/// `CuDensityMatOpConverter`.
+struct ScalarCallBackContext {
+  std::vector<scalar_operator> scalarOps;
+  std::vector<std::string> paramNames;
+  ScalarCallBackContext(const std::vector<scalar_operator> &scalar_ops,
+                        const std::vector<std::string> &paramNames)
+      : scalarOps(scalar_ops), paramNames(paramNames) {};
+};
+
+/// @brief Context for the tensor callbacks wrapped by
+/// `CuDensityMatOpConverter`.
+struct TensorCallBackContext {
+  std::vector<matrix_handler> tensorOps;
+  std::vector<std::string> paramNames;
+  cudaq::dimension_map dimensions;
+
+  TensorCallBackContext(const std::vector<matrix_handler> &tensor_ops,
+                        const std::vector<std::string> &param_names,
+                        const cudaq::dimension_map &dims)
+      : tensorOps(tensor_ops), paramNames(param_names), dimensions(dims) {};
+};
+
+/// @brief Everything `CuDensityMatOpConverter` creates while building one
+/// operator: operator terms, elementary operators, device buffers holding
+/// their data, and the callback contexts passed to cuDensityMat.
+///
+/// The operator references these, so they must stay alive as long as the
+/// operator itself: destroy the operator first, then the resources.
+struct OperatorResources {
+  std::unordered_set<void *> deviceBuffers;
+  std::unordered_set<cudensitymatElementaryOperator_t> elementaryOperators;
+  std::unordered_set<cudensitymatOperatorTerm_t> operatorTerms;
+  std::deque<ScalarCallBackContext> scalarCallbacks;
+  std::deque<TensorCallBackContext> tensorCallbacks;
+};
+
+/// @brief Destroy operator resources: terms, elementary operators, device
+/// buffers, and callback contexts. Only call once the operator that
+/// references them has been destroyed.
+void destroyOperatorResources(OperatorResources &resources);
+
 class CuDensityMatOpConverter {
 public:
   CuDensityMatOpConverter(cudensitymatHandle_t handle);
@@ -67,6 +110,11 @@ public:
   // Callback context may contain Python objects, hence needs to be clear before
   // shutdown to prevent race condition.
   void clearCallbackContext();
+
+  /// @brief Take ownership of everything created since the last call. Call
+  /// once per constructed operator, immediately after it is returned, and
+  /// keep the result alive as long as the operator.
+  OperatorResources takeOperatorResources();
 
   ~CuDensityMatOpConverter();
 
@@ -181,25 +229,6 @@ private:
       const std::vector<std::int64_t> &modeExtents,
       const std::unordered_map<std::string, std::complex<double>> &parameters,
       bool includeAntiCommutator = true);
-
-  struct ScalarCallBackContext {
-    std::vector<scalar_operator> scalarOps;
-    std::vector<std::string> paramNames;
-    ScalarCallBackContext(const std::vector<scalar_operator> &scalar_ops,
-                          const std::vector<std::string> &paramNames)
-        : scalarOps(scalar_ops), paramNames(paramNames) {};
-  };
-
-  struct TensorCallBackContext {
-    std::vector<matrix_handler> tensorOps;
-    std::vector<std::string> paramNames;
-    cudaq::dimension_map dimensions;
-
-    TensorCallBackContext(const std::vector<matrix_handler> &tensor_ops,
-                          const std::vector<std::string> &param_names,
-                          const cudaq::dimension_map &dims)
-        : tensorOps(tensor_ops), paramNames(param_names), dimensions(dims) {};
-  };
 
   cudensitymatWrappedScalarCallback_t
   wrapScalarCallback(const std::vector<scalar_operator> &scalarOps,

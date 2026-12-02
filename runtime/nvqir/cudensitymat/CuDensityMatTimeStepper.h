@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "CuDensityMatOpConverter.h"
 #include "CuDensityMatState.h"
 #include "cudaq/algorithms/base_time_stepper.h"
 #include <cudensitymat.h>
@@ -18,9 +19,11 @@ namespace cudaq {
 class CuDensityMatTimeStepper : public base_time_stepper {
 public:
   explicit CuDensityMatTimeStepper(cudensitymatHandle_t handle,
-                                   cudensitymatOperator_t liouvillian);
+                                   cudensitymatOperator_t liouvillian,
+                                   dynamics::OperatorResources resources);
   CuDensityMatTimeStepper(const CuDensityMatTimeStepper &) = delete;
   CuDensityMatTimeStepper &operator=(const CuDensityMatTimeStepper &) = delete;
+  ~CuDensityMatTimeStepper() override;
 
   state compute(const state &inputState, double t,
                 const std::unordered_map<std::string, std::complex<double>>
@@ -47,6 +50,7 @@ public:
 private:
   cudensitymatHandle_t m_handle;
   cudensitymatOperator_t m_liouvillian;
+  dynamics::OperatorResources m_resources;
   std::vector<std::unique_ptr<CuDensityMatState>> m_workspaceStates;
 };
 } // namespace cudaq

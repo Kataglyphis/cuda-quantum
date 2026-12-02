@@ -41,8 +41,10 @@ NB_MODULE(nvqir_dynamics_bindings, m) {
   public:
     PyCuDensityMatTimeStepper(cudensitymatHandle_t handle,
                               cudensitymatOperator_t liouvillian,
+                              cudaq::dynamics::OperatorResources resources,
                               cudaq::schedule schedule)
-        : cudaq::CuDensityMatTimeStepper(handle, liouvillian),
+        : cudaq::CuDensityMatTimeStepper(handle, liouvillian,
+                                         std::move(resources)),
           m_schedule(schedule) {}
     cudaq::schedule m_schedule;
   };
@@ -65,9 +67,12 @@ NB_MODULE(nvqir_dynamics_bindings, m) {
                      .constructLiouvillian({hamiltonian}, {collapse_ops},
                                            modeExtents, params,
                                            is_master_equation);
+             auto resources = cudaq::dynamics::Context::getCurrentContext()
+                                  ->getOpConverter()
+                                  .takeOperatorResources();
              new (self) PyCuDensityMatTimeStepper(
                  cudaq::dynamics::Context::getCurrentContext()->getHandle(),
-                 liouvillian, schedule);
+                 liouvillian, std::move(resources), schedule);
            })
       .def("__init__",
            [](PyCuDensityMatTimeStepper *self, cudaq::schedule schedule,
@@ -80,9 +85,12 @@ NB_MODULE(nvqir_dynamics_bindings, m) {
                  cudaq::dynamics::Context::getCurrentContext()
                      ->getOpConverter()
                      .constructLiouvillian({superOp}, modeExtents, params);
+             auto resources = cudaq::dynamics::Context::getCurrentContext()
+                                  ->getOpConverter()
+                                  .takeOperatorResources();
              new (self) PyCuDensityMatTimeStepper(
                  cudaq::dynamics::Context::getCurrentContext()->getHandle(),
-                 liouvillian, schedule);
+                 liouvillian, std::move(resources), schedule);
            })
       .def("__init__",
            [](PyCuDensityMatTimeStepper *self, cudaq::schedule schedule,
@@ -102,9 +110,12 @@ NB_MODULE(nvqir_dynamics_bindings, m) {
                      .constructLiouvillian(hamiltonians, list_collapse_ops,
                                            modeExtents, params,
                                            is_master_equation);
+             auto resources = cudaq::dynamics::Context::getCurrentContext()
+                                  ->getOpConverter()
+                                  .takeOperatorResources();
              new (self) PyCuDensityMatTimeStepper(
                  cudaq::dynamics::Context::getCurrentContext()->getHandle(),
-                 liouvillian, schedule);
+                 liouvillian, std::move(resources), schedule);
            })
       .def("__init__",
            [](PyCuDensityMatTimeStepper *self, cudaq::schedule schedule,
@@ -118,9 +129,12 @@ NB_MODULE(nvqir_dynamics_bindings, m) {
                  cudaq::dynamics::Context::getCurrentContext()
                      ->getOpConverter()
                      .constructLiouvillian(superOps, modeExtents, params);
+             auto resources = cudaq::dynamics::Context::getCurrentContext()
+                                  ->getOpConverter()
+                                  .takeOperatorResources();
              new (self) PyCuDensityMatTimeStepper(
                  cudaq::dynamics::Context::getCurrentContext()->getHandle(),
-                 liouvillian, schedule);
+                 liouvillian, std::move(resources), schedule);
            })
       .def("compute",
            [](PyCuDensityMatTimeStepper &self, cudaq::state &inputState,
@@ -170,16 +184,19 @@ NB_MODULE(nvqir_dynamics_bindings, m) {
 
   // Expectation calculation
   nanobind::class_<cudaq::CuDensityMatExpectation>(m, "CuDensityMatExpectation")
-      .def("__init__",
-           [](cudaq::CuDensityMatExpectation *self,
-              cudaq::sum_op<cudaq::matrix_handler> &obs,
-              const std::vector<std::int64_t> &modeExtents) {
-             new (self) cudaq::CuDensityMatExpectation(
-                 cudaq::dynamics::Context::getCurrentContext()->getHandle(),
-                 cudaq::dynamics::Context::getCurrentContext()
-                     ->getOpConverter()
-                     .convertToCudensitymatOperator({}, obs, modeExtents));
-           })
+      .def(
+          "__init__",
+          [](cudaq::CuDensityMatExpectation *self,
+             cudaq::sum_op<cudaq::matrix_handler> &obs,
+             const std::vector<std::int64_t> &modeExtents) {
+            auto &opConverter =
+                cudaq::dynamics::Context::getCurrentContext()->getOpConverter();
+            auto obsOp =
+                opConverter.convertToCudensitymatOperator({}, obs, modeExtents);
+            new (self) cudaq::CuDensityMatExpectation(
+                cudaq::dynamics::Context::getCurrentContext()->getHandle(),
+                obsOp, opConverter.takeOperatorResources());
+          })
       .def("prepare",
            [](cudaq::CuDensityMatExpectation &self, cudaq::state &state) {
              auto *cudmState = asCudmState(state);

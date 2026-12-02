@@ -294,16 +294,40 @@ void cudaq::dynamics::CuDensityMatOpConverter::clearCallbackContext() {
   m_tensorCallbacks.clear();
 }
 
-cudaq::dynamics::CuDensityMatOpConverter::~CuDensityMatOpConverter() {
-  for (auto term : m_operatorTerms)
+void cudaq::dynamics::destroyOperatorResources(
+    cudaq::dynamics::OperatorResources &resources) {
+  for (auto term : resources.operatorTerms)
     cudensitymatDestroyOperatorTerm(term);
-
-  for (auto op : m_elementaryOperators)
+  for (auto op : resources.elementaryOperators)
     cudensitymatDestroyElementaryOperator(op);
-
-  for (auto *buffer : m_deviceBuffers) {
+  for (auto *buffer : resources.deviceBuffers) {
     cudaq::dynamics::DeviceAllocator::free(buffer);
   }
+  // Callback contexts may hold Python objects; drop them while the runtime
+  // is still alive.
+  resources.scalarCallbacks.clear();
+  resources.tensorCallbacks.clear();
+}
+
+cudaq::dynamics::OperatorResources
+cudaq::dynamics::CuDensityMatOpConverter::takeOperatorResources() {
+  OperatorResources resources;
+  resources.deviceBuffers = std::move(m_deviceBuffers);
+  resources.elementaryOperators = std::move(m_elementaryOperators);
+  resources.operatorTerms = std::move(m_operatorTerms);
+  resources.scalarCallbacks = std::move(m_scalarCallbacks);
+  resources.tensorCallbacks = std::move(m_tensorCallbacks);
+  m_deviceBuffers.clear();
+  m_elementaryOperators.clear();
+  m_operatorTerms.clear();
+  m_scalarCallbacks.clear();
+  m_tensorCallbacks.clear();
+  return resources;
+}
+
+cudaq::dynamics::CuDensityMatOpConverter::~CuDensityMatOpConverter() {
+  auto resources = takeOperatorResources();
+  destroyOperatorResources(resources);
 }
 
 bool cudaq::dynamics::CuDensityMatOpConverter::requiresTensorCallback(
